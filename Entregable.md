@@ -21,18 +21,250 @@ Beneficio de la propuesta: La propuesta presenta un beneficio dual: por un lado,
 3.	Diagrama de clases
  
 
+Diagrama de clases del dominio (modelos Eloquent), la capa de servicios y la
+inversión de dependencias de los reportes. Escrito en **Mermaid**: GitHub lo
+renderiza automáticamente al abrir este archivo.
 
+> Notación: `+` público · `-` privado · `<<interface>>` interfaz ·
+> flecha con rombo (composición/agregación) para relaciones Eloquent ·
+> flecha punteada (`..>`) para dependencias de uso · triángulo (`..|>`)
+> para implementación de interfaz.
 
-<img width="921" height="538" alt="image" src="https://github.com/user-attachments/assets/2eb4501e-fd64-48ee-a8ce-6d73ffce8994" />
+---
 
+## 1. Modelos de dominio y sus relaciones
 
+```mermaid
+classDiagram
+    class User {
+        +int id
+        +string name
+        +string email
+        +string telefono
+        +string password
+        +string rol
+        +esAdministrador() bool
+        +esUsuario() bool
+        +iniciarSesion(email, password) bool
+        +cerrarSesion() void
+        +actualizarPerfil(datos) bool
+        +cambiarContrasena(nueva) bool
+        +carritoActivo() Cart
+    }
 
+    class Category {
+        +int id
+        +string nombre
+        +string slug
+        +string grupo
+        +string descripcion
+        +asociarProducto(Product) bool
+        +mostrarDetallesCategoria() array
+    }
 
+    class Product {
+        +int id
+        +string nombre
+        +string marca
+        +string modelo
+        +float precio
+        +int stock
+        +bool es_vendible
+        +array especificaciones
+        +reducirStock(cantidad) bool
+        +aumentarStock(cantidad) bool
+        +estaDisponible() bool
+        +getCategorySlug() string
+        +getEspecificacion(campo) mixed
+    }
 
+    class Cart {
+        +int id
+        +datetime fechaCreacion
+        +string estado
+        +agregarProducto(Product, cantidad) bool
+        +removerProducto(Product) bool
+        +calcularSubtotal() float
+        +vaciarCarrito() void
+        +activoPara(User)$ Cart
+    }
 
+    class CartItem {
+        +int id
+        +int cantidad
+        +float precio_unitario
+        +calcularSubtotal() float
+        +getNombreProducto() string
+    }
 
+    class Order {
+        +int id
+        +datetime fecha
+        +string estado
+        +float total
+        +procesarPedido() bool
+        +actualizarEstado(estado) bool
+        +cancelarPedido() bool
+        +generarFactura() array
+        +getNumeroFactura() string
+    }
 
+    class OrderItem {
+        +int id
+        +string nombre_producto
+        +int cantidad
+        +float precio_unitario
+        +float subtotal
+        +getSubtotal() float
+    }
 
+    class PaymentMethod {
+        +int id
+        +string tipo
+        +string numero_tarjeta
+        +string titular
+        +validarMetodoPago() bool
+        +procesarTransaccion(monto) bool
+        +numeroEnmascarado() string
+        +etiqueta() string
+    }
+
+    class ProductComparator {
+        +int id
+        +string nombre
+        +agregarAlComparador(Product) void
+        +removerDelComparador(Product) void
+        +generarCuadroComparativo() Collection
+        +verificarArmado() array
+        +estimarConsumo() array
+        +paraUsuario(User)$ ProductComparator
+        +vaciar() void
+    }
+
+    class ComponentCompatibility {
+        +int id
+        +evaluar(Product, Product) array
+        +evaluarCompatibilidad(Product, Product) bool
+        +obtenerRazonIncompatibilidad(Product, Product) string
+    }
+
+    User "1" --> "*" Cart : tiene
+    User "1" --> "*" Order : realiza
+    User "1" --> "*" PaymentMethod : registra
+    User "1" --> "1" ProductComparator : posee
+
+    Category "1" --> "*" Product : agrupa
+
+    Cart "1" *-- "*" CartItem : contiene
+    CartItem "*" --> "1" Product : referencia
+
+    Order "1" *-- "*" OrderItem : contiene
+    OrderItem "*" --> "1" Product : referencia
+    Order "*" --> "1" PaymentMethod : se paga con
+    Order "1" --> "1" Cart : origen
+
+    ProductComparator "*" --> "*" Product : compara
+    ProductComparator "1" --> "*" ComponentCompatibility : verifica
+    ComponentCompatibility ..> Product : evalúa
+```
+
+---
+
+## 2. Capa de servicios (lógica de negocio)
+
+```mermaid
+classDiagram
+    class ProductComparisonService {
+        +comparar(Product a, Product b) array
+        +compararDatos(slug, a, b) array
+        -veredicto(...) array
+    }
+
+    class CompatibilityService {
+        +evaluar(Product, Product) array
+        +evaluarEspecificaciones(slugA, a, slugB, b) array
+        +estimarConsumo(cpu, gpu, fuente) array
+        -reglas() array
+    }
+
+    class PerformanceScoreService {
+        +indice(Product) float
+        +desglose(Product) array
+        +comparar(Product, Product) array
+        -normalizar(valor, min, max, dir) float
+    }
+
+    class PcBuilderService {
+        +SLOTS$ array
+        +opciones() array
+        +evaluar(seleccion) array
+        +cargarSeleccion(ids) array
+        -pares(seleccion) array
+        -consumo(seleccion) array
+    }
+
+    class WeatherService {
+        +medellin() array
+        -descripcion(code) string
+    }
+
+    ProductComparisonService ..> Product : lee specs
+    CompatibilityService ..> Product : lee specs
+    PerformanceScoreService ..> Product : puntúa specs
+    PcBuilderService ..> CompatibilityService : usa
+    PcBuilderService ..> Product : arma
+    ProductComparator ..> CompatibilityService : usa
+    ProductComparator ..> PerformanceScoreService : usa
+    ComponentCompatibility ..> CompatibilityService : delega
+```
+
+---
+
+## 3. Inversión de dependencias — generación de reportes
+
+```mermaid
+classDiagram
+    class ReportGenerator {
+        <<interface>>
+        +generar(Collection productos) Response
+        +formato() string
+    }
+
+    class CsvReportGenerator {
+        +generar(Collection) Response
+        +formato() string
+    }
+
+    class PdfReportGenerator {
+        +generar(Collection) Response
+        +formato() string
+    }
+
+    class ReportController {
+        +download(formato) Response
+        -resolverGenerador(formato) ReportGenerator
+    }
+
+    ReportGenerator <|.. CsvReportGenerator : implementa
+    ReportGenerator <|.. PdfReportGenerator : implementa
+    ReportController ..> ReportGenerator : depende de la interfaz
+```
+
+---
+
+## Notas de diseño
+
+- **Modelos (capa de datos):** cada clase del diagrama corresponde a una tabla
+  Eloquent. Exponen getters/setters explícitos y las operaciones del dominio
+  (p. ej. `Cart::agregarProducto()`, `Order::procesarPedido()`).
+- **Servicios (capa de negocio):** concentran la lógica que no pertenece a un
+  único modelo: comparación, compatibilidad, índice de rendimiento, armador de
+  PC y consumo del servicio de clima externo.
+- **Inversión de dependencias:** `ReportController` depende de la **interfaz**
+  `ReportGenerator`, no de una implementación concreta. En tiempo de ejecución
+  se resuelve `CsvReportGenerator` o `PdfReportGenerator`.
+- Las relaciones `*--` (composición) marcan que los `Items` no existen sin su
+  `Cart`/`Order` contenedor; las relaciones `-->` son asociaciones normales.
 
 
 4.	Diagrama de arquitectura
